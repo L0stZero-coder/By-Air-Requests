@@ -31,7 +31,7 @@ export function authentication(db) {
       if (path === '/api/setup') {
         if (!setup) fail(403, 'Administrator already exists.');
         if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(key)) fail(403, 'Create the first administrator on localhost.');
-        if (!username || username.length > 80 || typeof body.name !== 'string' || !body.name.trim() || body.name.length > 80 || typeof body.password !== 'string' || body.password.length < 12 || body.password.length > 128) fail(400, 'Enter a name, username and a password of 12–128 characters.');
+        if (!username || username.length > 80 || typeof body.name !== 'string' || !body.name.trim() || body.name.length > 80 || typeof body.password !== 'string' || body.password.length < 5 || body.password.length > 128) fail(400, 'Enter a name, username and a password of 5–128 characters.');
         db.prepare('INSERT INTO users(name,username,password,role) VALUES (?,?,?,?)').run(body.name.trim(), username, hash(body.password), 'admin');
       }
       const found = db.prepare('SELECT * FROM users WHERE username=?').get(username);
@@ -55,7 +55,7 @@ export function authentication(db) {
       }
       if (path === '/api/admin/staff' && req.method === 'POST') {
         const b = await readJson(req);
-        if (typeof b.name !== 'string' || !b.name.trim() || b.name.length > 80 || typeof b.username !== 'string' || !b.username.trim() || b.username.length > 80 || typeof b.password !== 'string' || b.password.length < 12 || b.password.length > 128 || !['staff','manager','admin'].includes(b.role)) fail(400, 'Complete all fields. Passwords need 12–128 characters.');
+        if (typeof b.name !== 'string' || !b.name.trim() || b.name.length > 80 || typeof b.username !== 'string' || !b.username.trim() || b.username.length > 80 || typeof b.password !== 'string' || b.password.length < 5 || b.password.length > 128 || !['staff','manager','admin'].includes(b.role)) fail(400, 'Complete all fields. Passwords need 5–128 characters.');
         if (db.prepare('SELECT id FROM users WHERE username=?').get(b.username.trim().toLowerCase())) fail(409, 'Username already exists.');
         db.prepare('INSERT INTO users(name,username,password,role) VALUES (?,?,?,?)').run(b.name.trim(), b.username.trim().toLowerCase(), hash(b.password), b.role);
         send(res, 201, {}); return false;

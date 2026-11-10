@@ -16,7 +16,7 @@ function show(html) {
 function message(error) { document.querySelector('#account-message').textContent = error.message || error; }
 menu.onclick = () => { nav.hidden = !nav.hidden; menu.setAttribute('aria-expanded', String(!nav.hidden)); };
 document.querySelector('#logout').onclick = async () => { await call('logout', 'POST', {}); location.reload(); };
-const fields = '<label>Username<input name="username" required maxlength="80" autocomplete="username"></label><label>Password<input name="password" type="password" required minlength="12" maxlength="128" autocomplete="current-password"></label>';
+const fields = '<label>Username<input name="username" required maxlength="80" autocomplete="username"></label><label>Password<input name="password" type="password" required minlength="5" maxlength="128" autocomplete="current-password"></label>';
 const nameField = '<label>Full name<input name="name" required maxlength="80"></label>';
 const roles = '<label>Role<select name="role"><option>staff</option><option>manager</option><option>admin</option></select></label>';
 async function navigate(target) {
