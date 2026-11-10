@@ -71,3 +71,12 @@ dd { margin: 0; white-space: pre-wrap; }
 #account-page button { margin-top: 18px; }
 #account-page input[type=checkbox] { display: inline; width: auto; }
 select { font: inherit; padding: 8px; margin-left: 12px; }
+
+#logout { margin-left: auto; }
+.admin-layout { padding-left: 240px; }
+.admin-layout .top { margin-left: -240px; }
+@media (max-width: 740px) {
+  .admin-layout { padding-left: 0; }
+  .admin-layout .top { margin-left: 0; }
+  #sidebar { position: static; width: 100%; }
+}

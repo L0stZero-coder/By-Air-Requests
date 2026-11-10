@@ -9,11 +9,11 @@
   <script src="/app.js" type="module"></script>
 </head>
 <body>
-  <header class="top"><div class="wrap brand"><button id="menu-toggle" aria-label="Toggle navigation" aria-expanded="false" class="secondary">Menu</button>
+  <header class="top"><div class="wrap brand">
     <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M22 2 9 15M22 2l-6 20-4-10L2 8Z" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    <span>By Air Requests</span>
+    <span>By Air Requests</span><button id="logout" class="secondary" hidden>Sign out</button>
   </div></header>
-  <nav id="sidebar" hidden><p id="account-name"></p><button data-page="board">Request board</button><button data-page="staff" class="admin-only">Staff accounts</button><button data-page="roles" class="admin-only">Role permissions</button><button id="logout">Sign out</button></nav><section id="account-page" class="wrap" hidden></section><main class="wrap">
+  <nav id="sidebar" hidden><p id="account-name"></p><button data-page="board">Request board</button><button data-page="staff" class="admin-only">Staff accounts</button><button data-page="roles" class="admin-only">Role permissions</button></nav><section id="account-page" class="wrap" hidden></section><main class="wrap">
     <section class="intro">
       <div>
         <p class="eyebrow">AIR DELIVERY</p>

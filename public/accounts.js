@@ -1,7 +1,6 @@
 const page = document.querySelector('#account-page');
 const main = document.querySelector('main');
 const nav = document.querySelector('#sidebar');
-const menu = document.querySelector('#menu-toggle');
 async function call(path, method = 'GET', body) {
   const response = await fetch('/api/' + path, { method, ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) });
   const result = await response.json();
@@ -14,7 +13,6 @@ function show(html) {
   page.innerHTML = html + '<p role="status" id="account-message"></p>';
 }
 function message(error) { document.querySelector('#account-message').textContent = error.message || error; }
-menu.onclick = () => { nav.hidden = !nav.hidden; menu.setAttribute('aria-expanded', String(!nav.hidden)); };
 document.querySelector('#logout').onclick = async () => { await call('logout', 'POST', {}); location.reload(); };
 const fields = '<label>Username<input name="username" required maxlength="80" autocomplete="username"></label><label>Password<input name="password" type="password" required minlength="5" maxlength="128" autocomplete="current-password"></label>';
 const nameField = '<label>Full name<input name="name" required maxlength="80"></label>';
@@ -60,7 +58,10 @@ async function init() {
   main.hidden = true;
   const state = await call('account');
   window.account = state.user;
-  menu.hidden = !state.user;
+  const isAdmin = state.user?.role === 'admin';
+  nav.hidden = !isAdmin;
+  document.body.classList.toggle('admin-layout', isAdmin);
+  document.querySelector('#logout').hidden = !state.user;
   if (!state.user) {
     show('<h1>' + (state.setup ? 'Create administrator account' : 'Sign in') + '</h1><form id="login-form">' + (state.setup ? nameField : '') + fields + '<button class="primary">' + (state.setup ? 'Create administrator' : 'Sign in') + '</button></form>');
     document.querySelector('#login-form').onsubmit = async event => {
