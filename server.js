@@ -1,3 +1,4 @@
+import { authentication } from './auth.js';
 import { createServer } from 'node:http';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
@@ -17,9 +18,14 @@ db.exec(`
     updated_at TEXT
   )
 `);
+if (!db.prepare('PRAGMA table_info(requests)').all().some(column => column.name === 'user_id')) {
+  db.exec('ALTER TABLE requests ADD COLUMN user_id INTEGER REFERENCES users(id)');
+}
+const authenticate = authentication(db);
+const output = row => ({ ...row, quantity: row.quantity === 0 ? null : row.quantity });
 const list = db.prepare('SELECT * FROM requests ORDER BY id DESC');
 const find = db.prepare('SELECT * FROM requests WHERE id = ?');
-const insert = db.prepare('INSERT INTO requests (product, quantity, requester, notes) VALUES (?, ?, ?, ?) RETURNING *');
+const insert = db.prepare('INSERT INTO requests (product, quantity, requester, notes, user_id) VALUES (?, ?, ?, ?, ?) RETURNING *');
 const update = db.prepare(`
   UPDATE requests SET status = ?, updated_at = CURRENT_TIMESTAMP
   WHERE id = ? AND status = ? RETURNING *
@@ -27,6 +33,7 @@ const update = db.prepare(`
 const assets = new Map([
   ['/', ['index.html', 'text/html']],
   ['/app.js', ['app.js', 'text/javascript']],
+  ['/accounts.js', ['accounts.js', 'text/javascript']],
   ['/style.css', ['style.css', 'text/css']],
 ].map(([path, [file, type]]) => [path, [readFileSync(new URL(`./public/${file}`, import.meta.url)), type]]));
 
@@ -66,7 +73,9 @@ const server = createServer(async (req, res) => {
     const path = new URL(req.url, 'http://localhost').pathname;
     const asset = assets.get(path);
     if (req.method === 'GET' && asset) return send(res, 200, ...asset);
-    if (req.method === 'GET' && path === '/api/requests') return send(res, 200, list.all());
+    const user = await authenticate(req, res, path, readJson, send);
+    if (!user) return;
+    if (req.method === 'GET' && path === '/api/requests') return send(res, 200, list.all().map(output));
 
     const creating = req.method === 'POST' && path === '/api/requests';
     const match = /^\/api\/requests\/(\d{1,15})\/status$/.exec(path);
@@ -82,22 +91,24 @@ const server = createServer(async (req, res) => {
     const body = await readJson(req);
     if (creating) {
       const product = clean(body.product);
-      const requester = clean(body.requester);
+      if (!user.permissions.create_requests) return send(res, 403, { error: 'Your role cannot create requests.' });
+      const requester = user.name;
       const notes = clean(body.notes);
-      const { quantity } = body;
+      const quantity = body.quantity == null ? 0 : body.quantity;
       if (!product || product.length > 120 || !requester || requester.length > 80 || notes.length > 1000 ||
-          !Number.isInteger(quantity) || quantity < 1 || quantity > 99999) {
+          !Number.isInteger(quantity) || quantity < 0 || quantity > 99999) {
         return send(res, 400, { error: 'Enter a product, your name, and a quantity from 1 to 99,999.' });
       }
-      return send(res, 201, insert.get(product, quantity, requester, notes));
+      return send(res, 201, output(insert.get(product, quantity, requester, notes, user.id)));
     }
+    if (!user.permissions.change_status) return send(res, 403, { error: 'Your role cannot change request status.' });
     const { status, previousStatus } = body;
     if (!statuses.includes(status) || status === 'pending' || !statuses.includes(previousStatus)) {
       return send(res, 400, { error: 'Choose Ordered or Rejected.' });
     }
     const id = Number(match[1]);
     const row = update.get(status, id, previousStatus);
-    if (row) return send(res, 200, row);
+    if (row) return send(res, 200, output(row));
     if (!find.get(id)) return send(res, 404, { error: 'Request not found.' });
     return send(res, 409, { error: 'Someone updated this request. Review its current status and try again.' });
   } catch (error) {

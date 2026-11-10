@@ -62,3 +62,12 @@ dd { margin: 0; white-space: pre-wrap; }
   .intro { padding-top: 27px; }
   .board { grid-template-columns: 1fr; }
 }
+
+[hidden] { display: none !important; }
+#sidebar { position: fixed; top: 65px; bottom: 0; left: 0; width: 240px; padding: 20px; background: #132737; color: white; z-index: 5; box-shadow: 5px 0 25px #13273740; }
+#sidebar button { display: block; width: 100%; margin: 10px 0; padding: 12px; text-align: left; border: 0; border-radius: 7px; }
+#account-page { padding-block: 35px; }
+#account-page form { max-width: 480px; padding: 20px; background: white; border: 1px solid var(--line); border-radius: 12px; margin: 20px 0; }
+#account-page button { margin-top: 18px; }
+#account-page input[type=checkbox] { display: inline; width: auto; }
+select { font: inherit; padding: 8px; margin-left: 12px; }

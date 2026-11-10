@@ -9,11 +9,11 @@
   <script src="/app.js" type="module"></script>
 </head>
 <body>
-  <header class="top"><div class="wrap brand">
+  <header class="top"><div class="wrap brand"><button id="menu-toggle" aria-label="Toggle navigation" aria-expanded="false" class="secondary">Menu</button>
     <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M22 2 9 15M22 2l-6 20-4-10L2 8Z" stroke-linecap="round" stroke-linejoin="round"/></svg>
     <span>By Air Requests</span>
   </div></header>
-  <main class="wrap">
+  <nav id="sidebar" hidden><p id="account-name"></p><button data-page="board">Request board</button><button data-page="staff" class="admin-only">Staff accounts</button><button data-page="roles" class="admin-only">Role permissions</button><button id="logout">Sign out</button></nav><section id="account-page" class="wrap" hidden></section><main class="wrap">
     <section class="intro">
       <div>
         <p class="eyebrow">AIR DELIVERY</p>
@@ -31,8 +31,8 @@
       <div class="dialog-heading"><h2 id="create-title">New air delivery request</h2><button class="close" type="button" aria-label="Close">×</button></div>
       <label>Product or SKU<input name="product" required maxlength="120" autofocus placeholder="e.g. iPhone 15 LCD"></label>
       <div class="form-row">
-        <label>Requested by<input name="requester" required maxlength="80" placeholder="Your name"></label>
-        <label>Quantity<input name="quantity" required type="number" min="1" max="99999" step="1" value="1"></label>
+        <p>Linked to your signed-in account.</p>
+        <label>Quantity (optional)<input name="quantity" type="number" min="1" max="99999" step="1"></label>
       </div>
       <label>Notes <span class="muted">(optional)</span><textarea name="notes" maxlength="1000" rows="3" placeholder="Model, specification or delivery details"></textarea></label>
       <p class="error" role="alert" hidden></p>
@@ -50,5 +50,5 @@
   <template id="column-template">
     <section class="column"><header><span class="dot"></span><h2></h2><span class="count"></span></header><div class="cards"></div></section>
   </template>
-</body>
+<script src="/accounts.js" type="module"></script></body>
 </html>

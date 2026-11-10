@@ -51,7 +51,7 @@ function renderBoard() {
       title.textContent = request.product;
       const meta = document.createElement('span');
       meta.className = 'card-meta';
-      meta.textContent = `#${request.id} · Qty ${request.quantity} · ${request.requester}`;
+      meta.textContent = `#${request.id} · Qty ${request.quantity ?? '—'} · ${request.requester}`;
       card.append(title, meta);
       card.addEventListener('click', () => openDetails(request));
       cards.append(card);
@@ -67,7 +67,7 @@ function focusCard(id) {
 }
 
 async function refresh() {
-  if (refreshing || saving) return;
+  if (refreshing || saving || !window.account) return;
   refreshing = true;
   const version = boardVersion;
   try {
@@ -95,7 +95,7 @@ function renderDetails(request) {
   badge.textContent = labels[request.status];
   const date = (value) => new Date(value.replace(' ', 'T') + 'Z').toLocaleString();
   const fields = [
-    ['Quantity', request.quantity], ['Requested by', request.requester],
+    ['Quantity', request.quantity ?? 'Not specified'], ['Requested by', request.requester],
     ['Submitted', date(request.created_at)], ['Notes', request.notes || '—'],
   ];
   if (request.updated_at) fields.push(['Decision updated', date(request.updated_at)]);
@@ -106,7 +106,7 @@ function renderDetails(request) {
     description.textContent = value;
     return [term, description];
   }));
-  for (const button of decisionButtons) button.disabled = button.dataset.status === request.status;
+  for (const button of decisionButtons) button.disabled = !window.account?.permissions.change_status || button.dataset.status === request.status;
 }
 
 function openDetails(request) {
@@ -141,7 +141,7 @@ form.addEventListener('submit', async (event) => {
   saving = submit.disabled = true;
   errorMessage(form.querySelector('.error'));
   try {
-    const row = await api('', 'POST', { ...values, quantity: Number(values.quantity) });
+    const row = await api('', 'POST', { ...values, quantity: values.quantity === '' ? null : Number(values.quantity) });
     updateBoard(row);
     create.close();
     focusCard(row.id);
@@ -179,10 +179,10 @@ for (const button of decisionButtons) {
       }
     } finally {
       saving = false;
-      for (const action of decisionButtons) action.disabled = action.dataset.status === selected.status;
+      for (const action of decisionButtons) action.disabled = !window.account?.permissions.change_status || action.dataset.status === selected.status;
     }
   });
 }
 
-refresh();
+window.addEventListener('account-ready', refresh);
 setInterval(refresh, 5000);
