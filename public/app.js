@@ -5,6 +5,7 @@ const create = document.querySelector('#create-dialog');
 const form = document.querySelector('#create-form');
 const detail = document.querySelector('#detail-dialog');
 const decisionButtons = [...detail.querySelectorAll('[data-status]')];
+const deleteButton = document.querySelector('#delete-request');
 const announcement = document.querySelector('#announcement');
 let requests = [];
 let selected;
@@ -88,6 +89,7 @@ async function refresh() {
 
 function renderDetails(request) {
   selected = request;
+  deleteButton.hidden = window.account?.role !== 'admin' && request.user_id !== window.account?.id;
   detail.querySelector('#detail-reference').textContent = `REQUEST #${request.id}`;
   detail.querySelector('#detail-title').textContent = request.product;
   const badge = detail.querySelector('#detail-status');
@@ -183,6 +185,28 @@ for (const button of decisionButtons) {
     }
   });
 }
+
+deleteButton.addEventListener('click', async () => {
+  if (saving || !confirm('Delete this card permanently?')) return;
+  const id = selected.id;
+  saving = deleteButton.disabled = true;
+  for (const button of decisionButtons) button.disabled = true;
+  errorMessage(detail.querySelector('.error'));
+  try {
+    await api(`/${id}`, 'DELETE', {});
+    boardVersion++;
+    requests = requests.filter(request => request.id !== id);
+    renderBoard();
+    detail.close();
+    document.querySelector('#new-request').focus();
+    announcement.textContent = `Request #${id} deleted.`;
+  } catch (error) {
+    errorMessage(detail.querySelector('.error'), error.message);
+  } finally {
+    saving = deleteButton.disabled = false;
+    renderDetails(selected);
+  }
+});
 
 window.addEventListener('account-ready', refresh);
 setInterval(refresh, 5000);

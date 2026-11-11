@@ -77,6 +77,18 @@ const server = createServer(async (req, res) => {
     if (!user) return;
     if (req.method === 'GET' && path === '/api/requests') return send(res, 200, list.all().map(output));
 
+    const deletion = /^\/api\/requests\/(\d{1,15})$/.exec(path);
+    if (req.method === 'DELETE' && deletion) {
+      const id = Number(deletion[1]);
+      const request = find.get(id);
+      if (!request) return send(res, 200, { deleted: id });
+      if (user.role !== 'admin' && request.user_id !== user.id) {
+        return send(res, 403, { error: 'You can only delete your own requests.' });
+      }
+      db.prepare('DELETE FROM requests WHERE id=?').run(id);
+      return send(res, 200, { deleted: id });
+    }
+
     const creating = req.method === 'POST' && path === '/api/requests';
     const match = /^\/api\/requests\/(\d{1,15})\/status$/.exec(path);
     const changing = req.method === 'PATCH' && match;
