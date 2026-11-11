@@ -72,7 +72,27 @@ dd { margin: 0; white-space: pre-wrap; }
 #account-page input[type=checkbox] { display: inline; width: auto; }
 select { font: inherit; padding: 8px; margin-left: 12px; }
 
-#logout { margin-left: auto; }
+#logout {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-shrink: 0;
+  min-height: 42px;
+  padding: 9px 14px;
+  border: 1px solid #526a7b;
+  border-radius: 9px;
+  background: #243e50;
+  color: #f3f8fc;
+  font-size: .875rem;
+  font-weight: 650;
+  transition: background-color .15s, border-color .15s;
+}
+#logout svg { color: currentColor; }
+#logout:hover { background: #34536a; border-color: #83e2dc; }
+#logout:active { background: #1a3243; }
+#logout:focus-visible { outline-color: #83e2dc; }
 .admin-layout { padding-left: 240px; }
 .admin-layout .top { margin-left: -240px; }
 @media (max-width: 740px) {
