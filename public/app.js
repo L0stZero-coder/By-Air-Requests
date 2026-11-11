@@ -108,7 +108,12 @@ function renderDetails(request) {
     description.textContent = value;
     return [term, description];
   }));
-  for (const button of decisionButtons) button.disabled = !window.account?.permissions.change_status || button.dataset.status === request.status;
+  for (const button of decisionButtons) {
+    const pending = button.dataset.status === 'pending';
+    button.hidden = !window.account?.permissions.change_status ||
+      (pending ? request.status === 'pending' : window.account?.role === 'staff');
+    button.disabled = button.dataset.status === request.status;
+  }
 }
 
 function openDetails(request) {

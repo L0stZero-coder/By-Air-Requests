@@ -43,7 +43,7 @@ async function navigate(target) {
     for (const role of await call('admin/roles')) {
       if (role.name === 'admin') continue;
       const form = document.createElement('form');
-      form.innerHTML = '<h2></h2><label><input type="checkbox" name="create_requests"> Create requests</label><label><input type="checkbox" name="change_status"> Mark ordered or rejected</label><label><input type="checkbox" name="delete_cards"> Delete own cards</label><label><input type="checkbox" name="view_navigation"> View navigation</label><label><input type="checkbox" name="create_staff"> Create staff accounts</label><button class="primary">Save permissions</button>';
+      form.innerHTML = '<h2></h2><label><input type="checkbox" name="create_requests"> Create requests</label><label><input type="checkbox" name="change_status"> Change request status (staff can only return to pending)</label><label><input type="checkbox" name="delete_cards"> Delete own cards</label><label><input type="checkbox" name="view_navigation"> View navigation</label><label><input type="checkbox" name="create_staff"> Create staff accounts</label><button class="primary">Save permissions</button>';
       form.querySelector('h2').textContent = role.name;
       for (const key of permissionKeys) form.elements[key].checked = !!role[key];
       form.onsubmit = async event => {

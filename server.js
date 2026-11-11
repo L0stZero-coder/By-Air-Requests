@@ -115,8 +115,11 @@ const server = createServer(async (req, res) => {
     }
     if (!user.permissions.change_status) return send(res, 403, { error: 'Your role cannot change request status.' });
     const { status, previousStatus } = body;
-    if (!statuses.includes(status) || status === 'pending' || !statuses.includes(previousStatus)) {
-      return send(res, 400, { error: 'Choose Ordered or Rejected.' });
+    if (!statuses.includes(status) || !statuses.includes(previousStatus)) {
+      return send(res, 400, { error: 'Choose Pending, Ordered or Rejected.' });
+    }
+    if (user.role === 'staff' && status !== 'pending') {
+      return send(res, 403, { error: 'Staff cannot mark requests ordered or rejected.' });
     }
     const id = Number(match[1]);
     const row = update.get(status, id, previousStatus);
