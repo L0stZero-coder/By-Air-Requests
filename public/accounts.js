@@ -15,12 +15,16 @@ function show(html) {
 function message(error) { document.querySelector('#account-message').textContent = error.message || error; }
 document.querySelector('#logout').onclick = async () => { await call('logout', 'POST', {}); location.reload(); };
 const fields = '<label>Username<input name="username" required maxlength="80" autocomplete="username"></label><label>Password<input name="password" type="password" required minlength="5" maxlength="128" autocomplete="current-password"></label>';
+const permissionKeys = ['create_requests','change_status','delete_cards','view_navigation','create_staff'];
 const nameField = '<label>Full name<input name="name" required maxlength="80"></label>';
 const roles = '<label>Role<select name="role"><option>staff</option><option>manager</option><option>admin</option></select></label>';
 async function navigate(target) {
   if (target === 'board') { page.hidden = true; main.hidden = false; return; }
   if (target === 'staff') {
     show('<h1>Staff accounts</h1><form id="staff-form">' + nameField + fields + roles + '<button class="primary">Add staff</button></form><h2>Accounts</h2><ul id="staff-list"></ul>');
+    if (window.account.role !== 'admin') {
+      document.querySelector('[name="role"]').replaceChildren(new Option('staff', 'staff'));
+    }
     const users = await call('admin/staff');
     for (const user of users) {
       const item = document.createElement('li');
@@ -35,18 +39,18 @@ async function navigate(target) {
       catch (error) { message(error); } finally { button.disabled = false; }
     };
   } else {
-    show('<h1>Role permissions</h1><p>Administrators manage staff and permissions and always have full access.</p><div id="role-list"></div>');
+    show('<h1>Role permissions</h1><p>Administrators always have full access and can delete any card. Other roles can delete only their own cards when permitted. Enable View navigation to make the Staff accounts page accessible.</p><div id="role-list"></div>');
     for (const role of await call('admin/roles')) {
       if (role.name === 'admin') continue;
       const form = document.createElement('form');
-      form.innerHTML = '<h2></h2><label><input type="checkbox" name="create_requests"> Create requests</label><label><input type="checkbox" name="change_status"> Mark ordered or rejected</label><button class="primary">Save permissions</button>';
+      form.innerHTML = '<h2></h2><label><input type="checkbox" name="create_requests"> Create requests</label><label><input type="checkbox" name="change_status"> Mark ordered or rejected</label><label><input type="checkbox" name="delete_cards"> Delete own cards</label><label><input type="checkbox" name="view_navigation"> View navigation</label><label><input type="checkbox" name="create_staff"> Create staff accounts</label><button class="primary">Save permissions</button>';
       form.querySelector('h2').textContent = role.name;
-      for (const key of ['create_requests','change_status']) form.elements[key].checked = !!role[key];
+      for (const key of permissionKeys) form.elements[key].checked = !!role[key];
       form.onsubmit = async event => {
         event.preventDefault();
         const button = form.querySelector('button');
         button.disabled = true;
-        try { await call('admin/roles', 'PATCH', { name: role.name, create_requests: form.elements.create_requests.checked, change_status: form.elements.change_status.checked }); message('Permissions saved.'); }
+        try { await call('admin/roles', 'PATCH', { name: role.name, ...Object.fromEntries(permissionKeys.map(key => [key, form.elements[key].checked])) }); message('Permissions saved.'); }
         catch (error) { message(error); } finally { button.disabled = false; }
       };
       document.querySelector('#role-list').append(form);
@@ -59,8 +63,9 @@ async function init() {
   const state = await call('account');
   window.account = state.user;
   const isAdmin = state.user?.role === 'admin';
-  nav.hidden = !isAdmin;
-  document.body.classList.toggle('admin-layout', isAdmin);
+  const showNavigation = isAdmin || !!state.user?.permissions.view_navigation;
+  nav.hidden = !showNavigation;
+  document.body.classList.toggle('admin-layout', showNavigation);
   document.querySelector('#logout').hidden = !state.user;
   if (!state.user) {
     show('<h1>' + (state.setup ? 'Create administrator account' : 'Sign in') + '</h1><form id="login-form">' + (state.setup ? nameField : '') + fields + '<button class="primary">' + (state.setup ? 'Create administrator' : 'Sign in') + '</button></form>');
@@ -74,7 +79,8 @@ async function init() {
     return;
   }
   document.querySelector('#account-name').textContent = state.user.name;
-  for (const item of nav.querySelectorAll('.admin-only')) item.hidden = state.user.role !== 'admin';
+  nav.querySelector('[data-page="staff"]').hidden = !state.user.permissions.create_staff;
+  nav.querySelector('[data-page="roles"]').hidden = !isAdmin;
   document.querySelector('#new-request').hidden = !state.user.permissions.create_requests;
   await navigate('board');
   window.dispatchEvent(new Event('account-ready'));

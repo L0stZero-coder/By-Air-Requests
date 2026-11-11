@@ -89,7 +89,7 @@ async function refresh() {
 
 function renderDetails(request) {
   selected = request;
-  deleteButton.hidden = window.account?.role !== 'admin' && request.user_id !== window.account?.id;
+  deleteButton.hidden = window.account?.role !== 'admin' && (!window.account?.permissions.delete_cards || request.user_id !== window.account?.id);
   detail.querySelector('#detail-reference').textContent = `REQUEST #${request.id}`;
   detail.querySelector('#detail-title').textContent = request.product;
   const badge = detail.querySelector('#detail-status');

@@ -82,7 +82,7 @@ const server = createServer(async (req, res) => {
       const id = Number(deletion[1]);
       const request = find.get(id);
       if (!request) return send(res, 200, { deleted: id });
-      if (user.role !== 'admin' && request.user_id !== user.id) {
+      if (user.role !== 'admin' && (!user.permissions.delete_cards || request.user_id !== user.id)) {
         return send(res, 403, { error: 'You can only delete your own requests.' });
       }
       db.prepare('DELETE FROM requests WHERE id=?').run(id);

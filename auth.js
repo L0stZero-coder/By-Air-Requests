@@ -4,10 +4,15 @@ export function authentication(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT NOT NULL, username TEXT UNIQUE NOT NULL, password TEXT NOT NULL, role TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS roles(name TEXT PRIMARY KEY, create_requests INTEGER NOT NULL, change_status INTEGER NOT NULL);
-    INSERT OR IGNORE INTO roles VALUES ('admin',1,1),('manager',1,1),('staff',1,0);`);
+    INSERT OR IGNORE INTO roles(name,create_requests,change_status) VALUES ('admin',1,1),('manager',1,1),('staff',1,0);`);
+  const columns = db.prepare('PRAGMA table_info(roles)').all().map(column => column.name);
+  for (const [key, defaultValue] of [['delete_cards',1], ['view_navigation',0], ['create_staff',0]]) {
+    if (!columns.includes(key)) db.exec('ALTER TABLE roles ADD COLUMN ' + key + ' INTEGER NOT NULL DEFAULT ' + defaultValue);
+  }
+  db.prepare('UPDATE roles SET delete_cards=1,view_navigation=1,create_staff=1 WHERE name=?').run('admin');
   const hash = (password, salt = randomBytes(16).toString('hex')) => salt + ':' + scryptSync(password, salt, 64).toString('hex');
   const publicUser = (user) => ({ id: user.id, name: user.name, username: user.username, role: user.role,
-    permissions: db.prepare('SELECT create_requests, change_status FROM roles WHERE name=?').get(user.role) });
+    permissions: db.prepare('SELECT create_requests, change_status, delete_cards, view_navigation, create_staff FROM roles WHERE name=?').get(user.role) });
   const attempts = new Map();
   return async (req, res, path, readJson, send) => {
     const token = /(?:^|; )session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
@@ -49,12 +54,14 @@ export function authentication(db) {
       send(res, 200, {}); return false;
     }
     if (path.startsWith('/api/admin/')) {
-      if (user.role !== 'admin') fail(403, 'Administrator access required.');
+      const staffAccess = path === '/api/admin/staff' && publicUser(user).permissions.create_staff;
+      if (user.role !== 'admin' && !staffAccess) fail(403, 'Your role cannot access this page.');
       if (path === '/api/admin/staff' && req.method === 'GET') {
         send(res, 200, db.prepare('SELECT id,name,username,role FROM users ORDER BY name').all()); return false;
       }
       if (path === '/api/admin/staff' && req.method === 'POST') {
         const b = await readJson(req);
+        if (user.role !== 'admin' && b.role !== 'staff') fail(403, 'You can only create staff accounts.');
         if (typeof b.name !== 'string' || !b.name.trim() || b.name.length > 80 || typeof b.username !== 'string' || !b.username.trim() || b.username.length > 80 || typeof b.password !== 'string' || b.password.length < 5 || b.password.length > 128 || !['staff','manager','admin'].includes(b.role)) fail(400, 'Complete all fields. Passwords need 5–128 characters.');
         if (db.prepare('SELECT id FROM users WHERE username=?').get(b.username.trim().toLowerCase())) fail(409, 'Username already exists.');
         db.prepare('INSERT INTO users(name,username,password,role) VALUES (?,?,?,?)').run(b.name.trim(), b.username.trim().toLowerCase(), hash(b.password), b.role);
@@ -65,8 +72,8 @@ export function authentication(db) {
       }
       if (path === '/api/admin/roles' && req.method === 'PATCH') {
         const b = await readJson(req);
-        if (!['staff','manager'].includes(b.name) || typeof b.create_requests !== 'boolean' || typeof b.change_status !== 'boolean') fail(400, 'Invalid role permissions.');
-        db.prepare('UPDATE roles SET create_requests=?,change_status=? WHERE name=?').run(+b.create_requests,+b.change_status,b.name);
+        if (!['staff','manager'].includes(b.name) || typeof b.create_requests !== 'boolean' || typeof b.change_status !== 'boolean' || ['delete_cards','view_navigation','create_staff'].some(key => typeof b[key] !== 'boolean')) fail(400, 'Invalid role permissions.');
+        db.prepare('UPDATE roles SET create_requests=?,change_status=?,delete_cards=?,view_navigation=?,create_staff=? WHERE name=?').run(+b.create_requests,+b.change_status,+b.delete_cards,+b.view_navigation,+b.create_staff,b.name);
         send(res, 200, {}); return false;
       }
       fail(404, 'Page not found.');
