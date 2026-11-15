@@ -21,14 +21,54 @@ const roles = '<label>Role<select name="role"><option>staff</option><option>mana
 async function navigate(target) {
   if (target === 'board') { page.hidden = true; main.hidden = false; return; }
   if (target === 'staff') {
-    show('<h1>Staff accounts</h1><form id="staff-form">' + nameField + fields + roles + '<button class="primary">Add staff</button></form><h2>Accounts</h2><ul id="staff-list"></ul>');
+    show('<p class="eyebrow">TEAM MANAGEMENT</p><h1>Staff accounts</h1><p class="muted">Manage your team and their access to the request board.</p><div class="staff-layout"><section class="staff-directory"><h2>Your team</h2><ul id="staff-list"></ul></section><form id="staff-form"><h2>Add an account</h2><p class="muted">Create sign-in details for a team member.</p>' + nameField + fields + roles + '<button class="primary">Create account</button></form></div>');
     if (window.account.role !== 'admin') {
       document.querySelector('[name="role"]').replaceChildren(new Option('staff', 'staff'));
     }
     const users = await call('admin/staff');
     for (const user of users) {
       const item = document.createElement('li');
-      item.textContent = user.name + ' · ' + user.username + ' · ' + user.role;
+      const identity = document.createElement('div');
+      identity.className = 'staff-identity';
+      const name = document.createElement('strong');
+      name.textContent = user.name;
+      const username = document.createElement('span');
+      username.className = 'muted';
+      username.textContent = '@' + user.username;
+      const badge = document.createElement('span');
+      badge.className = 'role-badge';
+      badge.textContent = user.role;
+      identity.append(name, username, badge);
+      item.append(identity);
+      const controls = document.createElement('div');
+      controls.className = 'staff-controls';
+      item.append(controls);
+      if (window.account.role === 'admin') {
+        const select = document.createElement('select');
+        select.setAttribute('aria-label', 'Role for ' + user.name);
+        for (const role of ['staff', 'manager', 'admin']) select.add(new Option(role, role));
+        select.value = user.role;
+        const save = document.createElement('button');
+        save.type = 'button';
+        save.className = 'secondary';
+        save.textContent = 'Save role';
+        save.disabled = true;
+        select.onchange = () => { save.disabled = select.value === user.role; };
+        save.onclick = async () => {
+          save.disabled = select.disabled = true;
+          try {
+            await call('admin/staff/' + user.id, 'PATCH', { role: select.value });
+            if (user.id === window.account.id) { location.reload(); return; }
+            await navigate('staff');
+            message('Role updated. Permissions apply immediately; the team member can refresh to update their controls.');
+          } catch (error) {
+            message(error);
+            select.disabled = false;
+            save.disabled = select.value === user.role;
+          }
+        };
+        controls.append(select, save);
+      }
       if (window.account.role === 'admin' && user.role !== 'admin') {
         const remove = document.createElement('button');
         remove.type = 'button';
@@ -47,7 +87,7 @@ async function navigate(target) {
             remove.disabled = false;
           }
         };
-        item.append(' ', remove);
+        controls.append(remove);
       }
       document.querySelector('#staff-list').append(item);
     }

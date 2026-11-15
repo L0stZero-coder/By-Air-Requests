@@ -64,6 +64,26 @@ export function authentication(db) {
       const staffAccess = path === '/api/admin/staff' && publicUser(user).permissions.create_staff;
       if (user.role !== 'admin' && !staffAccess) fail(403, 'Your role cannot access this page.');
       const removal = /^\/api\/admin\/staff\/(\d{1,15})$/.exec(path);
+      if (removal && req.method === 'PATCH') {
+        const id = Number(removal[1]);
+        const body = await readJson(req);
+        if (!['staff', 'manager', 'admin'].includes(body.role)) fail(400, 'Choose a valid role.');
+        db.exec('BEGIN IMMEDIATE');
+        try {
+          const target = db.prepare('SELECT role FROM users WHERE id=? AND removed=0').get(id);
+          if (!target) fail(404, 'Account not found.');
+          if (target.role === 'admin' && body.role !== 'admin' &&
+              db.prepare("SELECT COUNT(*) AS total FROM users WHERE role='admin' AND removed=0").get().total === 1) {
+            fail(409, 'Keep at least one administrator account.');
+          }
+          db.prepare('UPDATE users SET role=? WHERE id=?').run(body.role, id);
+          db.exec('COMMIT');
+        } catch (error) {
+          db.exec('ROLLBACK');
+          throw error;
+        }
+        send(res, 200, {}); return false;
+      }
       if (removal && req.method === 'DELETE') {
         const id = Number(removal[1]);
         const target = db.prepare('SELECT id,role FROM users WHERE id=?').get(id);
