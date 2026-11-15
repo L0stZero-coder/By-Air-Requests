@@ -8,6 +8,10 @@ export function authentication(db) {
   if (!db.prepare('PRAGMA table_info(users)').all().some(column => column.name === 'removed')) {
     db.exec('ALTER TABLE users ADD COLUMN removed INTEGER NOT NULL DEFAULT 0');
   }
+  // Archived usernames exceed the 80-character signup limit and retain the original user ID.
+  const removedUsernamePrefix = 'removed-account:'.padEnd(81, '-');
+  db.prepare('UPDATE users SET username=? || id WHERE removed=1 AND username<>? || id')
+    .run(removedUsernamePrefix, removedUsernamePrefix);
   const columns = db.prepare('PRAGMA table_info(roles)').all().map(column => column.name);
   for (const [key, defaultValue] of [['delete_cards',1], ['view_navigation',0], ['create_staff',0]]) {
     if (!columns.includes(key)) db.exec('ALTER TABLE roles ADD COLUMN ' + key + ' INTEGER NOT NULL DEFAULT ' + defaultValue);
@@ -67,7 +71,8 @@ export function authentication(db) {
         if (target.role === 'admin') fail(403, 'Administrator accounts cannot be removed here.');
         db.exec('BEGIN IMMEDIATE');
         try {
-          db.prepare('UPDATE users SET removed=1 WHERE id=?').run(id);
+          db.prepare('UPDATE users SET removed=1, username=? WHERE id=?')
+            .run(removedUsernamePrefix + id, id);
           db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);
           db.exec('COMMIT');
         } catch (error) {
