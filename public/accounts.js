@@ -15,7 +15,7 @@ function show(html) {
 function message(error) { document.querySelector('#account-message').textContent = error.message || error; }
 document.querySelector('#logout').onclick = async () => { await call('logout', 'POST', {}); location.reload(); };
 const fields = '<label>Username<input name="username" required maxlength="80" autocomplete="username"></label><label>Password<input name="password" type="password" required minlength="5" maxlength="128" autocomplete="current-password"></label>';
-const permissionKeys = ['create_requests','change_status','delete_cards','view_navigation','create_staff'];
+const permissionKeys = ['create_requests','change_status','delete_cards','view_navigation','create_staff','change_staff_roles','delete_staff'];
 const nameField = '<label>Full name<input name="name" required maxlength="80"></label>';
 const roles = '<label>Role<select name="role"><option>staff</option><option>manager</option><option>admin</option></select></label>';
 async function navigate(target) {
@@ -25,6 +25,7 @@ async function navigate(target) {
     if (window.account.role !== 'admin') {
       document.querySelector('[name="role"]').replaceChildren(new Option('staff', 'staff'));
     }
+    document.querySelector('#staff-form').hidden = !window.account.permissions.create_staff;
     const users = await call('admin/staff');
     for (const user of users) {
       const item = document.createElement('li');
@@ -43,10 +44,10 @@ async function navigate(target) {
       const controls = document.createElement('div');
       controls.className = 'staff-controls';
       item.append(controls);
-      if (window.account.role === 'admin') {
+      if (window.account.permissions.change_staff_roles && (window.account.role === 'admin' || (user.role !== 'admin' && user.id !== window.account.id))) {
         const select = document.createElement('select');
         select.setAttribute('aria-label', 'Role for ' + user.name);
-        for (const role of ['staff', 'manager', 'admin']) select.add(new Option(role, role));
+        for (const role of (window.account.role === 'admin' ? ['staff', 'manager', 'admin'] : ['staff', 'manager'])) select.add(new Option(role, role));
         select.value = user.role;
         const save = document.createElement('button');
         save.type = 'button';
@@ -69,7 +70,7 @@ async function navigate(target) {
         };
         controls.append(select, save);
       }
-      if (window.account.role === 'admin' && user.role !== 'admin') {
+      if (window.account.permissions.delete_staff && user.role !== 'admin' && user.id !== window.account.id) {
         const remove = document.createElement('button');
         remove.type = 'button';
         remove.className = 'reject';
@@ -111,6 +112,8 @@ async function navigate(target) {
         ['change_status', 'Change request status', role.name === 'staff' ? 'Return ordered or rejected cards to pending.' : 'Mark cards ordered, rejected or pending.', 'request'],
         ['delete_cards', 'Delete own cards', 'Remove cards submitted by this account.', 'request'],
         ['view_navigation', 'View navigation', 'Show the navigation panel and available pages.', 'team'],
+        ['change_staff_roles', 'Change account roles', 'Switch other accounts between Staff and Manager. Administrator roles require an admin.', 'team'],
+        ['delete_staff', 'Remove staff accounts', 'Remove other non-admin accounts and end their access.', 'team'],
         ['create_staff', 'Create staff accounts', 'Add staff logins. Enable View navigation to access the page.', 'team'],
       ];
       for (const [key, title, description, group] of descriptions) {
@@ -129,7 +132,7 @@ async function navigate(target) {
         form.querySelector('.' + group + '-permissions').append(label);
       }
       const count = () => {
-        form.querySelector('.permission-count').textContent = permissionKeys.filter(key => form.elements[key].checked).length + ' / 5 enabled';
+        form.querySelector('.permission-count').textContent = permissionKeys.filter(key => form.elements[key].checked).length + ' / ' + permissionKeys.length + ' enabled';
       };
       form.onchange = () => {
         count();
@@ -183,7 +186,7 @@ async function init() {
     return;
   }
   document.querySelector('#account-name').textContent = state.user.name;
-  nav.querySelector('[data-page="staff"]').hidden = !state.user.permissions.create_staff;
+  nav.querySelector('[data-page="staff"]').hidden = !['create_staff', 'change_staff_roles', 'delete_staff'].some(key => state.user.permissions[key]);
   nav.querySelector('[data-page="roles"]').hidden = !isAdmin;
   document.querySelector('#new-request').hidden = !state.user.permissions.create_requests;
   await navigate('board');

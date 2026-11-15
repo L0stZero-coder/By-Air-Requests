@@ -13,13 +13,13 @@ export function authentication(db) {
   db.prepare('UPDATE users SET username=? || id WHERE removed=1 AND username<>? || id')
     .run(removedUsernamePrefix, removedUsernamePrefix);
   const columns = db.prepare('PRAGMA table_info(roles)').all().map(column => column.name);
-  for (const [key, defaultValue] of [['delete_cards',1], ['view_navigation',0], ['create_staff',0]]) {
+  for (const [key, defaultValue] of [['delete_cards',1], ['view_navigation',0], ['create_staff',0], ['change_staff_roles',0], ['delete_staff',0]]) {
     if (!columns.includes(key)) db.exec('ALTER TABLE roles ADD COLUMN ' + key + ' INTEGER NOT NULL DEFAULT ' + defaultValue);
   }
-  db.prepare('UPDATE roles SET delete_cards=1,view_navigation=1,create_staff=1 WHERE name=?').run('admin');
+  db.prepare('UPDATE roles SET delete_cards=1,view_navigation=1,create_staff=1,change_staff_roles=1,delete_staff=1 WHERE name=?').run('admin');
   const hash = (password, salt = randomBytes(16).toString('hex')) => salt + ':' + scryptSync(password, salt, 64).toString('hex');
   const publicUser = (user) => ({ id: user.id, name: user.name, username: user.username, role: user.role,
-    permissions: db.prepare('SELECT create_requests, change_status, delete_cards, view_navigation, create_staff FROM roles WHERE name=?').get(user.role) });
+    permissions: db.prepare('SELECT create_requests, change_status, delete_cards, view_navigation, create_staff, change_staff_roles, delete_staff FROM roles WHERE name=?').get(user.role) });
   const attempts = new Map();
   return async (req, res, path, readJson, send) => {
     const token = /(?:^|; )session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
@@ -61,9 +61,14 @@ export function authentication(db) {
       send(res, 200, {}); return false;
     }
     if (path.startsWith('/api/admin/')) {
-      const staffAccess = path === '/api/admin/staff' && publicUser(user).permissions.create_staff;
-      if (user.role !== 'admin' && !staffAccess) fail(403, 'Your role cannot access this page.');
+      const permissions = publicUser(user).permissions;
       const removal = /^\/api\/admin\/staff\/(\d{1,15})$/.exec(path);
+      const staffAccess = path === '/api/admin/staff' && (req.method === 'GET'
+        ? permissions.create_staff || permissions.change_staff_roles || permissions.delete_staff
+        : req.method === 'POST' && permissions.create_staff);
+      const editAccess = removal && ((req.method === 'PATCH' && permissions.change_staff_roles) ||
+        (req.method === 'DELETE' && permissions.delete_staff));
+      if (user.role !== 'admin' && !staffAccess && !editAccess) fail(403, 'Your role cannot access this page.');
       if (removal && req.method === 'PATCH') {
         const id = Number(removal[1]);
         const body = await readJson(req);
@@ -72,6 +77,9 @@ export function authentication(db) {
         try {
           const target = db.prepare('SELECT role FROM users WHERE id=? AND removed=0').get(id);
           if (!target) fail(404, 'Account not found.');
+          if (user.role !== 'admin' && (target.role === 'admin' || body.role === 'admin' || id === user.id)) {
+            fail(403, 'Only administrators can change administrator roles or their own role.');
+          }
           if (target.role === 'admin' && body.role !== 'admin' &&
               db.prepare("SELECT COUNT(*) AS total FROM users WHERE role='admin' AND removed=0").get().total === 1) {
             fail(409, 'Keep at least one administrator account.');
@@ -88,6 +96,7 @@ export function authentication(db) {
         const id = Number(removal[1]);
         const target = db.prepare('SELECT id,role FROM users WHERE id=?').get(id);
         if (!target) fail(404, 'Account not found.');
+        if (id === user.id) fail(403, 'You cannot remove your own account.');
         if (target.role === 'admin') fail(403, 'Administrator accounts cannot be removed here.');
         db.exec('BEGIN IMMEDIATE');
         try {
@@ -117,8 +126,8 @@ export function authentication(db) {
       }
       if (path === '/api/admin/roles' && req.method === 'PATCH') {
         const b = await readJson(req);
-        if (!['staff','manager'].includes(b.name) || typeof b.create_requests !== 'boolean' || typeof b.change_status !== 'boolean' || ['delete_cards','view_navigation','create_staff'].some(key => typeof b[key] !== 'boolean')) fail(400, 'Invalid role permissions.');
-        db.prepare('UPDATE roles SET create_requests=?,change_status=?,delete_cards=?,view_navigation=?,create_staff=? WHERE name=?').run(+b.create_requests,+b.change_status,+b.delete_cards,+b.view_navigation,+b.create_staff,b.name);
+        if (!['staff','manager'].includes(b.name) || typeof b.create_requests !== 'boolean' || typeof b.change_status !== 'boolean' || ['delete_cards','view_navigation','create_staff','change_staff_roles','delete_staff'].some(key => typeof b[key] !== 'boolean')) fail(400, 'Invalid role permissions.');
+        db.prepare('UPDATE roles SET create_requests=?,change_status=?,delete_cards=?,view_navigation=?,create_staff=?,change_staff_roles=?,delete_staff=? WHERE name=?').run(+b.create_requests,+b.change_status,+b.delete_cards,+b.view_navigation,+b.create_staff,+b.change_staff_roles,+b.delete_staff,b.name);
         send(res, 200, {}); return false;
       }
       fail(404, 'Page not found.');
