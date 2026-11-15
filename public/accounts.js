@@ -29,6 +29,26 @@ async function navigate(target) {
     for (const user of users) {
       const item = document.createElement('li');
       item.textContent = user.name + ' · ' + user.username + ' · ' + user.role;
+      if (window.account.role === 'admin' && user.role !== 'admin') {
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'reject';
+        remove.textContent = 'Remove account';
+        remove.setAttribute('aria-label', 'Remove account for ' + user.name);
+        remove.onclick = async () => {
+          if (!confirm('Remove ' + user.name + '’s account? Their access will end immediately. Their submitted cards will be kept.')) return;
+          remove.disabled = true;
+          try {
+            await call('admin/staff/' + user.id, 'DELETE', {});
+            item.remove();
+            message('Account removed. Submitted cards have been kept.');
+          } catch (error) {
+            message(error);
+            remove.disabled = false;
+          }
+        };
+        item.append(' ', remove);
+      }
       document.querySelector('#staff-list').append(item);
     }
     document.querySelector('#staff-form').onsubmit = async event => {

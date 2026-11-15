@@ -5,6 +5,9 @@ export function authentication(db) {
     CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS roles(name TEXT PRIMARY KEY, create_requests INTEGER NOT NULL, change_status INTEGER NOT NULL);
     INSERT OR IGNORE INTO roles(name,create_requests,change_status) VALUES ('admin',1,1),('manager',1,1),('staff',1,0);`);
+  if (!db.prepare('PRAGMA table_info(users)').all().some(column => column.name === 'removed')) {
+    db.exec('ALTER TABLE users ADD COLUMN removed INTEGER NOT NULL DEFAULT 0');
+  }
   const columns = db.prepare('PRAGMA table_info(roles)').all().map(column => column.name);
   for (const [key, defaultValue] of [['delete_cards',1], ['view_navigation',0], ['create_staff',0]]) {
     if (!columns.includes(key)) db.exec('ALTER TABLE roles ADD COLUMN ' + key + ' INTEGER NOT NULL DEFAULT ' + defaultValue);
@@ -16,7 +19,7 @@ export function authentication(db) {
   const attempts = new Map();
   return async (req, res, path, readJson, send) => {
     const token = /(?:^|; )session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
-    const user = db.prepare('SELECT users.* FROM sessions JOIN users ON users.id=sessions.user_id WHERE token=? AND expires>?').get(token || '', Date.now());
+    const user = db.prepare('SELECT users.* FROM sessions JOIN users ON users.id=sessions.user_id WHERE token=? AND expires>? AND users.removed=0').get(token || '', Date.now());
     const setup = !db.prepare('SELECT id FROM users LIMIT 1').get();
     if (path === '/api/account' && req.method === 'GET') {
       send(res, 200, { setup, user: user ? publicUser(user) : null }); return false;
@@ -39,7 +42,7 @@ export function authentication(db) {
         if (!username || username.length > 80 || typeof body.name !== 'string' || !body.name.trim() || body.name.length > 80 || typeof body.password !== 'string' || body.password.length < 5 || body.password.length > 128) fail(400, 'Enter a name, username and a password of 5–128 characters.');
         db.prepare('INSERT INTO users(name,username,password,role) VALUES (?,?,?,?)').run(body.name.trim(), username, hash(body.password), 'admin');
       }
-      const found = db.prepare('SELECT * FROM users WHERE username=?').get(username);
+      const found = db.prepare('SELECT * FROM users WHERE username=? AND removed=0').get(username);
       if (!found || typeof body.password !== 'string' || body.password.length > 128 || !timingSafeEqual(Buffer.from(found.password.split(':')[1], 'hex'), Buffer.from(hash(body.password, found.password.split(':')[0]).split(':')[1], 'hex'))) fail(401, 'Incorrect username or password.');
       const session = randomBytes(32).toString('hex');
       db.prepare('DELETE FROM sessions WHERE expires < ?').run(Date.now());
@@ -56,8 +59,25 @@ export function authentication(db) {
     if (path.startsWith('/api/admin/')) {
       const staffAccess = path === '/api/admin/staff' && publicUser(user).permissions.create_staff;
       if (user.role !== 'admin' && !staffAccess) fail(403, 'Your role cannot access this page.');
+      const removal = /^\/api\/admin\/staff\/(\d{1,15})$/.exec(path);
+      if (removal && req.method === 'DELETE') {
+        const id = Number(removal[1]);
+        const target = db.prepare('SELECT id,role FROM users WHERE id=?').get(id);
+        if (!target) fail(404, 'Account not found.');
+        if (target.role === 'admin') fail(403, 'Administrator accounts cannot be removed here.');
+        db.exec('BEGIN IMMEDIATE');
+        try {
+          db.prepare('UPDATE users SET removed=1 WHERE id=?').run(id);
+          db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);
+          db.exec('COMMIT');
+        } catch (error) {
+          db.exec('ROLLBACK');
+          throw error;
+        }
+        send(res, 200, {}); return false;
+      }
       if (path === '/api/admin/staff' && req.method === 'GET') {
-        send(res, 200, db.prepare('SELECT id,name,username,role FROM users ORDER BY name').all()); return false;
+        send(res, 200, db.prepare('SELECT id,name,username,role FROM users WHERE removed=0 ORDER BY name').all()); return false;
       }
       if (path === '/api/admin/staff' && req.method === 'POST') {
         const b = await readJson(req);
