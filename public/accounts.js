@@ -99,19 +99,63 @@ async function navigate(target) {
       catch (error) { message(error); } finally { button.disabled = false; }
     };
   } else {
-    show('<h1>Role permissions</h1><p>Administrators always have full access and can delete any card. Other roles can delete only their own cards when permitted. Enable View navigation to make the Staff accounts page accessible.</p><div id="role-list"></div>');
+    show('<p class="eyebrow">ACCESS MANAGEMENT</p><h1>Role permissions</h1><p class="muted">Choose what each role can do across the request board and team pages.</p><aside class="admin-access"><span class="role-badge">Administrator</span><div><strong>Full access</strong><p>Administrators manage accounts and permissions, and can update or delete any card.</p></div></aside><div id="role-list" class="permission-grid"></div>');
     for (const role of await call('admin/roles')) {
       if (role.name === 'admin') continue;
       const form = document.createElement('form');
-      form.innerHTML = '<h2></h2><label><input type="checkbox" name="create_requests"> Create requests</label><label><input type="checkbox" name="change_status"> Change request status (staff can only return to pending)</label><label><input type="checkbox" name="delete_cards"> Delete own cards</label><label><input type="checkbox" name="view_navigation"> View navigation</label><label><input type="checkbox" name="create_staff"> Create staff accounts</label><button class="primary">Save permissions</button>';
+      form.className = 'permission-card';
+      form.innerHTML = '<header class="permission-heading"><div><h2></h2><p class="muted role-description"></p></div><span class="permission-count"></span></header><fieldset><legend>Request board</legend><div class="request-permissions"></div></fieldset><fieldset><legend>Team &amp; navigation</legend><div class="team-permissions"></div></fieldset><footer class="permission-footer"><span class="permission-feedback" role="status">Changes apply to everyone in this role.</span><button class="primary">Save permissions</button></footer>';
+      form.querySelector('.role-description').textContent = role.name === 'staff' ? 'Everyday product requests and team access.' : 'Request decisions and team coordination.';
+      const descriptions = [
+        ['create_requests', 'Create requests', 'Submit new products for air delivery.', 'request'],
+        ['change_status', 'Change request status', role.name === 'staff' ? 'Return ordered or rejected cards to pending.' : 'Mark cards ordered, rejected or pending.', 'request'],
+        ['delete_cards', 'Delete own cards', 'Remove cards submitted by this account.', 'request'],
+        ['view_navigation', 'View navigation', 'Show the navigation panel and available pages.', 'team'],
+        ['create_staff', 'Create staff accounts', 'Add staff logins. Enable View navigation to access the page.', 'team'],
+      ];
+      for (const [key, title, description, group] of descriptions) {
+        const label = document.createElement('label');
+        label.className = 'permission-option';
+        const text = document.createElement('span');
+        const heading = document.createElement('strong');
+        heading.textContent = title;
+        const help = document.createElement('small');
+        help.textContent = description;
+        text.append(heading, help);
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.name = key;
+        label.append(text, input);
+        form.querySelector('.' + group + '-permissions').append(label);
+      }
+      const count = () => {
+        form.querySelector('.permission-count').textContent = permissionKeys.filter(key => form.elements[key].checked).length + ' / 5 enabled';
+      };
+      form.onchange = () => {
+        count();
+        form.querySelector('.permission-feedback').textContent = 'Unsaved changes';
+      };
       form.querySelector('h2').textContent = role.name;
       for (const key of permissionKeys) form.elements[key].checked = !!role[key];
+      count();
       form.onsubmit = async event => {
         event.preventDefault();
         const button = form.querySelector('button');
         button.disabled = true;
-        try { await call('admin/roles', 'PATCH', { name: role.name, ...Object.fromEntries(permissionKeys.map(key => [key, form.elements[key].checked])) }); message('Permissions saved.'); }
-        catch (error) { message(error); } finally { button.disabled = false; }
+        const feedback = form.querySelector('.permission-feedback');
+        const inputs = [...form.querySelectorAll('input')];
+        inputs.forEach(input => { input.disabled = true; });
+        button.textContent = 'Saving…';
+        try {
+          await call('admin/roles', 'PATCH', { name: role.name, ...Object.fromEntries(permissionKeys.map(key => [key, form.elements[key].checked])) });
+          feedback.textContent = 'Permissions saved';
+        } catch (error) {
+          feedback.textContent = error.message;
+        } finally {
+          inputs.forEach(input => { input.disabled = false; });
+          button.disabled = false;
+          button.textContent = 'Save permissions';
+        }
       };
       document.querySelector('#role-list').append(form);
     }
